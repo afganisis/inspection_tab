@@ -1,0 +1,22 @@
+{
+  "name": "fmcsa-portal",
+  "version": "1.0.0",
+  "description": "FMCSA Portal — Puppeteer login via Login.gov + API server",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": ["fmcsa", "portal", "login.gov", "inspection"],
+  "author": "",
+  "license": "ISC",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.3.1",
+    "puppeteer": "^24.39.1",
+    "puppeteer-extra": "^3.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2",
+    "swagger-ui-express": "^5.0.1"
+  }
+}

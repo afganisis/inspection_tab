@@ -1,0 +1,536 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "FMCSA Portal API",
+    "description": "Puppeteer login via Login.gov into FMCSA Portal. Session management, backup codes, portal data extraction.",
+    "version": "2.1.0"
+  },
+  "servers": [
+    { "url": "http://localhost:4001", "description": "Local" }
+  ],
+  "tags": [
+    { "name": "System", "description": "Health check and system status" },
+    { "name": "Session", "description": "Login.gov session management (create, check, destroy)" },
+    { "name": "Codes", "description": "Login.gov backup code management" },
+    { "name": "Portal", "description": "FMCSA Portal data extraction (inspections, crashes, alerts)" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "ApiKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-api-key"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string", "example": "Something went wrong" }
+        }
+      },
+      "Inspection": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "example": "FL0920400012345" },
+          "status": { "type": "string", "example": "Completed" },
+          "report": { "type": "string", "example": "FL0920400012345" },
+          "date": { "type": "string", "example": "03/15/2026" },
+          "postDate": { "type": "string", "example": "03/18/2026" },
+          "inspectionLevel": { "type": "string", "example": "Level 1" },
+          "oos": { "type": "string", "example": "No" },
+          "driver": { "type": "string", "example": "DOE, JOHN" },
+          "vin": { "type": "string", "example": "1HGBH41JXMN109186" },
+          "plate": { "type": "string", "example": "ABC1234" },
+          "hm": { "type": "string", "example": "No" }
+        }
+      },
+      "Crash": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "example": "CR2026031500001" },
+          "status": { "type": "string", "example": "Completed" },
+          "reportNumber": { "type": "string", "example": "2026-0315-001" },
+          "date": { "type": "string", "example": "03/15/2026" },
+          "postDate": { "type": "string", "example": "03/20/2026" },
+          "state": { "type": "string", "example": "FL" },
+          "fatalities": { "type": "string", "example": "0" },
+          "injuries": { "type": "string", "example": "0" },
+          "driver": { "type": "string", "example": "DOE, JOHN" },
+          "vin": { "type": "string", "example": "1HGBH41JXMN109186" },
+          "plateState": { "type": "string", "example": "FL" },
+          "plate": { "type": "string", "example": "ABC1234" }
+        }
+      },
+      "PortalData": {
+        "type": "object",
+        "properties": {
+          "timestamp": { "type": "string", "format": "date-time", "example": "2026-03-21T12:00:00.000Z" },
+          "dot": { "type": "string", "example": "3684896" },
+          "company": { "type": "string", "example": "SLIMS LOGISTICS LLC" },
+          "inspections": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Inspection" }
+          },
+          "crashes": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Crash" }
+          },
+          "alerts": {
+            "type": "array",
+            "items": { "type": "object" }
+          }
+        }
+      },
+      "PortalSummary": {
+        "type": "object",
+        "properties": {
+          "dot": { "type": "string", "example": "3684896" },
+          "company": { "type": "string", "example": "SLIMS LOGISTICS LLC" },
+          "lastExtraction": { "type": "string", "format": "date-time", "example": "2026-03-21T12:00:00.000Z" },
+          "inspectionCount": { "type": "integer", "example": 12 },
+          "crashCount": { "type": "integer", "example": 2 },
+          "alertCount": { "type": "integer", "example": 0 },
+          "oosCount": { "type": "integer", "example": 1 },
+          "oosRate": { "type": "string", "example": "8.3%" }
+        }
+      }
+    }
+  },
+  "security": [
+    { "ApiKeyHeader": [] }
+  ],
+  "paths": {
+    "/api/inspections": {
+      "post": {
+        "tags": ["Portal"],
+        "summary": "Get inspection list",
+        "description": "Returns all inspections from cached portal data with full details (VIN, plate, OOS, inspection level).",
+        "responses": {
+          "200": {
+            "description": "Inspection list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dot": { "type": "string", "example": "3684896" },
+                    "company": { "type": "string", "example": "SLIMS LOGISTICS LLC" },
+                    "lastExtraction": { "type": "string", "format": "date-time" },
+                    "count": { "type": "integer", "example": 22 },
+                    "oosCount": { "type": "integer", "example": 4 },
+                    "inspections": { "type": "array", "items": { "$ref": "#/components/schemas/Inspection" } }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "No data available — run extraction first" }
+        }
+      }
+    },
+    "/api/crashes": {
+      "post": {
+        "tags": ["Portal"],
+        "summary": "Get crash list",
+        "description": "Returns all crashes from cached portal data with full details (fatalities, injuries, state, VIN).",
+        "responses": {
+          "200": {
+            "description": "Crash list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dot": { "type": "string" },
+                    "company": { "type": "string" },
+                    "lastExtraction": { "type": "string", "format": "date-time" },
+                    "count": { "type": "integer", "example": 1 },
+                    "crashes": { "type": "array", "items": { "$ref": "#/components/schemas/Crash" } }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "No data available" }
+        }
+      }
+    },
+    "/api/alerts": {
+      "post": {
+        "tags": ["Portal"],
+        "summary": "Get alert list",
+        "description": "Returns all alerts from cached portal data.",
+        "responses": {
+          "200": {
+            "description": "Alert list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dot": { "type": "string" },
+                    "company": { "type": "string" },
+                    "lastExtraction": { "type": "string", "format": "date-time" },
+                    "count": { "type": "integer" },
+                    "alerts": { "type": "array", "items": { "type": "object" } }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "description": "No data available" }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Health check",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Server is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string", "example": "ok" },
+                    "timestamp": { "type": "string", "format": "date-time", "example": "2026-03-21T12:00:00.000Z" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session": {
+      "post": {
+        "tags": ["Session"],
+        "summary": "Create session (login via Puppeteer + Login.gov)",
+        "description": "Launches headless Chrome, logs into Login.gov with email/password + 2FA backup code, then navigates to the FMCSA Portal. Session cookies are cached for 30 minutes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["username", "password"],
+                "properties": {
+                  "username": { "type": "string", "example": "user@email.com" },
+                  "password": { "type": "string", "example": "password123" },
+                  "backupCode": { "type": "string", "example": "ABCD-1234-EFGH", "description": "Optional. If not provided, uses codes file." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string", "example": "Session created" },
+                    "username": { "type": "string", "example": "user@email.com" },
+                    "used2fa": { "type": "boolean", "example": true },
+                    "expiresAt": { "type": "string", "format": "date-time" },
+                    "cookieCount": { "type": "integer", "example": 8 },
+                    "backupCodesRemaining": { "type": "integer", "example": 7 }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing required fields",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Required fields: username, password. Optional: backupCode" }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid API key",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Invalid API key" }
+              }
+            }
+          },
+          "500": {
+            "description": "Login failed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Internal server error" }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": ["Session"],
+        "summary": "Check session status",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string" },
+            "example": "user@email.com"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "active": { "type": "boolean", "example": true },
+                    "createdAt": { "type": "string", "format": "date-time" },
+                    "expiresAt": { "type": "string", "format": "date-time" },
+                    "cookieCount": { "type": "integer", "example": 8 }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing username query parameter",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Query param required: ?username=user@email.com" }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Session"],
+        "summary": "Destroy session",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session destroyed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string", "example": "Session destroyed" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing username query parameter",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Query param required: ?username=user@email.com" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/codes/{username}": {
+      "get": {
+        "tags": ["Codes"],
+        "summary": "Check remaining backup codes",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "example": "user@email.com"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Backup codes info",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "username": { "type": "string", "example": "user@email.com" },
+                    "remaining": { "type": "integer", "example": 7 },
+                    "low": { "type": "boolean", "example": false }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portal/data": {
+      "get": {
+        "tags": ["Portal"],
+        "summary": "Get extracted portal data (inspections, crashes, alerts)",
+        "description": "Returns cached data from portal_data.json. Pass ?refresh=true to run a fresh extraction via Puppeteer (takes 1-2 minutes).",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["true"] },
+            "description": "Set to 'true' to force a fresh extraction"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Portal data with inspections, crashes, and alerts",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PortalData" }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing API key",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Missing API key -- provide x-api-key header" }
+              }
+            }
+          },
+          "409": {
+            "description": "Extraction already in progress",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Extraction already in progress, try again later" }
+              }
+            }
+          },
+          "500": {
+            "description": "Extraction failed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Internal server error" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portal/data/{dotNumber}": {
+      "get": {
+        "tags": ["Portal"],
+        "summary": "Get portal data by DOT number",
+        "description": "Returns portal data for a specific DOT number. Currently only supports DOT 3684896. Future multi-company support planned.",
+        "parameters": [
+          {
+            "name": "dotNumber",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "example": "3684896"
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["true"] },
+            "description": "Set to 'true' to force a fresh extraction"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Portal data for the specified DOT number",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PortalData" }
+              }
+            }
+          },
+          "404": {
+            "description": "DOT number not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "DOT number 9999999 not found. Currently only 3684896 is supported." }
+              }
+            }
+          },
+          "409": {
+            "description": "Extraction already in progress",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Extraction already in progress, try again later" }
+              }
+            }
+          },
+          "500": {
+            "description": "Extraction failed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Internal server error" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/portal/summary": {
+      "get": {
+        "tags": ["Portal"],
+        "summary": "Get portal data summary (counts and OOS rate)",
+        "description": "Returns aggregated stats without the full data arrays. Requires a prior extraction.",
+        "responses": {
+          "200": {
+            "description": "Summary statistics",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PortalSummary" }
+              }
+            }
+          },
+          "404": {
+            "description": "No extraction data available yet",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "No extraction data available. Run GET /api/portal/data?refresh=true first." }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Internal server error" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
